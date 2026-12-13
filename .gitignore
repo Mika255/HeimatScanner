@@ -221,3 +221,40 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Private mailbox data and generated outputs
+/exports/
+/scripts/exports/
+/data/
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+.env.*
+*.pem
+*.key
+*.py[cod]
+.venv/
+.DS_Store
+
+# HeimatScanner artifacts also stay ignored in custom output directories
+summary.json
+candidates.csv
+candidates.json
+correspondence.json
+identity_conflicts.json
+merge_suggestions.json
+review_emails.json
+*.eml
+*.emlx
+*.mbox
+*.sqlite3-*
+*.sqlite-*
+*.db-*
+.netrc
+*.p12
+*.pfx
