@@ -1,58 +1,69 @@
 # HeimatScanner
 
-HeimatScanner organizes property listings and correspondence from a GMX mailbox so Apple Mail can remain the daily interface. The current workflow reads a local mailbox export and uses deterministic rules to identify and group property observations. It preserves source message keys, observed flags, and price history.
+HeimatScanner is a local-first assistant for buying a home. It turns German property alerts and broker correspondence from a GMX mailbox into a property-by-property record. The goal is to make the search easier to manage in Apple Mail, where the conversations already happen.
 
-## Start locally
+## Product goal
 
-Use Python 3.10 or later. From the project directory, run the tests and extraction offline. The scripts use the Python standard library.
+Buying a home can mean following the same listing across several portals, tracking price changes, and remembering which brokers still owe a reply. HeimatScanner aims to give each property one history that brings together the original listings, prices, enquiries, and replies.
 
-```sh
+The intended daily workflow is simple. Open Apple Mail to see which properties are worth a closer look, where a reply is due, and which conversations have moved to a viewing or negotiation. Review uncertain matches and proposed status changes before they affect the mailbox. Property decisions and manually assigned flags stay under the buyer’s control.
+
+## What works today
+
+- **Export from GMX.** Read messages over IMAP with TLS and save them in a local archive. The scanner opens mailboxes in read-only mode.
+- **Extract listing details offline.** Rule-based parsers pull listing IDs, titles, locations, asking prices, and other fields from supported templates. They retain source message keys and observed prices.
+- **Group listings conservatively.** Explicit listing IDs can connect observations. Similar listings and conflicting identifiers go to review.
+- **Link replies to properties.** The linker uses archived reply headers and requires one explicit property candidate. Missing parents, conflicting evidence, and ambiguous threads go to review.
+
+The current release is a set of Python command-line tools. Apple Mail flag synchronization and buying-criteria evaluation are planned. Only a green flag has been verified on one designated test email.
+
+## Run locally
+
+Use Python 3.10 or later. The scripts use the standard library. Run the tests from the repository root.
+
+~~~sh
 python3 -B -m unittest discover -s scripts -v
-python3 -B scripts/candidate_extractor.py \
-  --input scripts/exports/gmx_scan_20261213_171003_374186/emails.jsonl
-```
+~~~
 
-The full historical export contains 1,566 records. There is also a 10-message scanner test export under `scripts/exports/` and a representative 100-message sample under `exports/samples/`. Run full validations against the historical export shown above.
+If you already have a HeimatScanner export, pass its local path to the extractor.
 
-Each extraction creates a fresh directory under `exports/candidates/`. The summary records counts and the input SHA-256. The JSON outputs contain candidate observations, email review items, duplicate suggestions, identity conflicts, and correspondence links. The CSV offers a flat view of the candidates for manual review.
+~~~sh
+python3 -B scripts/candidate_extractor.py --input /path/to/emails.jsonl
+~~~
 
-## Project files
+To create a small GMX test export, scan the latest 10 Inbox messages. The scanner prompts for your email address and takes the password through a hidden prompt.
 
-| File | Purpose |
+~~~sh
+python3 -B scripts/gmx_mailbox_scan.py --folder INBOX --limit 10
+~~~
+
+The scanner prints the location of the new export. Each extraction writes a new timestamped directory under `exports/candidates/`.
+
+| File | What it contains |
 | --- | --- |
-| `scripts/gmx_mailbox_scan.py` | Read-only GMX IMAP export over TLS |
-| `scripts/create_email_sample.py` | Deterministic sampling from an existing export |
-| `scripts/candidate_extractor.py` | Offline extraction and conservative identity grouping |
-| `scripts/correspondence.py` | Header-based thread reconstruction and property associations |
-| `scripts/gmx_flag_test.py` | Explicitly confirmed green-flag test on one designated message |
-| `scripts/test_*.py` | Offline regression tests |
+| `candidates.json` and `candidates.csv` | Property candidates and a spreadsheet-friendly view |
+| `correspondence.json` | Threads, header evidence, and links to property candidates |
+| `review_emails.json`, `merge_suggestions.json`, and `identity_conflicts.json` | Items that need a decision or further investigation |
+| `summary.json` | Run counts and a checksum of the source export |
 
-Keep the raw export, derived data, and credentials local. The project Git ignore rules cover the data directories and common credential files. Use the existing export for development. Treat unresolved identities and duplicate suggestions as review items. Preserve manually assigned flags and require an approved dry run before any mailbox changes.
+## Privacy
 
-The mailbox scanner prompts for the GMX account and reads the password through a hidden prompt. It uses GMX's IMAP endpoint over TLS and saves the retrieved data locally. The extraction and correspondence commands have no network calls. Keep custom export locations outside version control.
+Extraction, sampling, and correspondence linking run offline. The GMX scan and flag test connect to GMX. Keep mailbox exports, generated reports, and account credentials local. Git ignores the standard data and export directories, common credential files, and the report filenames.
 
-## Full archive validation
+## Roadmap
 
-| Metric | v0.2 | v0.3 |
-| --- | ---: | ---: |
-| Emails parsed | 1,101 | 1,116 |
-| Emails excluded by template | 65 | 65 |
-| Emails needing review | 400 | 385 |
-| Partial Immowelt alerts needing review | 23 | 8 |
-| Property observations | 1,198 | 1,213 |
-| Candidate groups with explicit IDs | 345 | 345 |
-| Unresolved candidate groups | 767 | 782 |
-| Duplicate review items | 878 | 386 |
-| Quarantined identity conflicts | 2 | 2 |
+1. Validate correspondence with a small sample of real Sent mail. The historical validation archive contained Inbox messages, and outgoing messages were covered with synthetic tests.
+2. Store candidates, price history, correspondence links, and review decisions in SQLite.
+3. Evaluate properties against the buyer’s criteria and show the source evidence behind each assessment.
+4. Preview and approve proposed mailbox changes before applying Apple Mail flags. Preserve manual flags and overrides.
 
-The v0.3 audit spot-checked 32 Immowelt emails and compared the extracted fields of 34 cards with their source text. The sample covered ordinary alerts, multi-card alerts, price reductions with and without a listing button, and starting-price and development layouts. The extractor recovered 15 price reductions and filled five previously missing locations and three previously missing titles. It kept the eight remaining partial alerts in review.
+See the [correspondence implementation plan](docs/correspondence-plan.md) for the linking rules and validation approach.
 
-The archive's Immowelt alerts yielded no reliable listing ID. The extractor groups repeated Immowelt cards into one review item when their normalized titles and postcode-bearing locations, room counts, and areas match. It keeps each underlying candidate and its observed prices. Of the 386 duplicate review items, 193 are these repeated-card groups. The remaining items use weaker title or subject evidence. Reversing the full input order produced identical results. The spot check measures how fields match their source email, and the duplicate suggestions still require property-level verification.
+<details>
+<summary>Offline validation results</summary>
 
-## Correspondence report
+The v0.3 parser processed a 1,566-message local archive and produced 1,213 observations. It found 345 candidate groups with explicit IDs and 782 unresolved groups. An Immowelt audit compared 34 cards with their source text across 32 emails. The update recovered 15 price-reduction alerts and reduced duplicate review items from 878 to 386. The archive’s Immowelt alerts yielded no reliable listing IDs, so the duplicate suggestions still require property-level verification.
 
-`correspondence.json` records connections supported by archived In-Reply-To and References headers. Each connection names the source and referenced mailbox records and identifies the header that supplies the evidence. A thread can associate a previously unassigned message when its headers resolve unambiguously and its property evidence points to one candidate with an explicit listing ID. A missing archived reference puts the connected thread in review. Messages with missing references also appear in a separate diagnostic list. The candidate observations and price history remain in `candidates.json`.
+The correspondence run found 14 threads across 47 messages. It linked one previously unassigned reply and held 13 threads for review. These results describe coverage in one archive.
 
-The [implementation and validation plan](docs/correspondence-plan.md) describes the linking rules and checks.
-
-The full archive produced 14 connected threads covering 47 emails. One previously unassigned reply linked to a property. Its In-Reply-To and References both point to the archived listing message, and the subjects match after removing the reply prefix. The other 13 threads remain in review. Eighty-four emails reference at least one Message-ID missing from the archive. All exported email records came from Inbox. Sent-folder behavior is covered by synthetic tests.
+</details>
